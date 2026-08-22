@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Eclipse</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #000;
+      overflow: hidden;
+      position: fixed;
+      touch-action: manipulation;
+    }
+
+    canvas {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Bottom semi-circle atmospheric glow ──────────────────────── */
+    .bottom-glow {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 60vh;
+      height: 60dvh;
+      background: radial-gradient(ellipse 95% 48% at 50% 100%,
+          rgba(160, 52, 0, 0.28) 0%,
+          rgba(100, 28, 0, 0.16) 30%,
+          rgba(50, 10, 0, 0.08) 55%,
+          transparent 75%);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* ── UI layer sits above canvas ───────────────────────────────────── */
+    .ui {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: max(48px, calc(24px + env(safe-area-inset-bottom)));
+      pointer-events: none;
+    }
+
+    .spacer {
+      display: none;
+    }
+
+    /* ── Welcome text ─────────────────────────────────────────────────── */
+    .welcome {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 36px;
+      overflow: hidden;
+    }
+
+    .welcome span {
+      display: block;
+      font-family: 'Neue Haas Grotesk Display Pro', 'HelveticaNeue', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: clamp(1.4rem, 5vw, 3.2rem);
+      letter-spacing: 0.01em;
+      color: rgba(255, 255, 255, 0.92);
+      opacity: 0;
+      transform: translateY(36px);
+      animation: slideUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Stagger each word */
+    .welcome span:nth-child(1) {
+      animation-delay: 0.4s;
+      font-weight: 300;
+    }
+
+    .welcome span:nth-child(2) {
+      animation-delay: 0.65s;
+      font-weight: 600;
+
+      /* Gradient background */
+      background-image: linear-gradient(135deg, rgb(255, 196, 0) 0%, rgba(214, 100, 0, 0.95) 100%);
+
+      /* Clip gradient to text */
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+
+      /* Fallback color for older browsers */
+      color: rgba(255, 196, 1, 0.95);
+    }
+
+    @keyframes slideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ── Pill input box ───────────────────────────────────────────────── */
+    .pill-wrap {
+      pointer-events: all;
+      width: min(520px, 92vw);
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding: 12px 12px 12px 20px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      gap: 10px;
+    }
+
+    .pill input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Neue Haas Grotesk Display Pro', 'HelveticaNeue', 'Helvetica Neue', Helvetica, sans-serif;
+      font-size: 16px; /* Prevents iOS auto-zoom on focus */
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.85);
+      letter-spacing: 0.01em;
+      min-width: 0;
+    }
+
+    .pill input::placeholder {
+      color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* Voice button */
+    .voice-btn {
+      flex-shrink: 0;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 130, 20, 0.18);
+      border: 1px solid rgba(255, 130, 20, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .voice-btn:hover,
+    .voice-btn:active {
+      background: rgba(255, 130, 20, 0.35);
+      box-shadow: 0 0 16px rgba(255, 120, 0, 0.4);
+    }
+
+    /* Active Listening State Pulse */
+    .voice-btn.listening {
+      background: rgba(255, 60, 0, 0.45) !important;
+      border-color: rgba(255, 100, 30, 0.9) !important;
+      box-shadow: 0 0 28px rgba(255, 80, 0, 0.95), 0 0 12px rgba(255, 180, 0, 0.8) !important;
+      animation: micPulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes micPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    .voice-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: rgba(255, 160, 50, 0.95);
+    }
+
+    /* ── Chat Container & Left/Right Bubbles ─────────────────────────── */
+    .chat-history {
+      pointer-events: auto;
+      width: min(520px, 92vw);
+      max-height: 48vh;
+      max-height: 48dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 20px;
+      padding: 6px 4px;
+      scrollbar-width: none;
+    }
+
+    .chat-history::-webkit-scrollbar {
+      display: none;
+    }
+
+    .msg {
+      font-family: 'Neue Haas Grotesk Display Pro', 'HelveticaNeue', 'Helvetica Neue', Helvetica, sans-serif;
+      font-size: 0.95rem;
+      line-height: 1.45;
+      letter-spacing: 0.01em;
+      word-break: break-word;
+      opacity: 0;
+      transform: translate3d(0, 16px, 0);
+      animation: msgEntrance 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    @keyframes msgEntrance {
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    /* User Chat Bubble — Right Aligned */
+    .msg.user {
+      align-self: flex-end;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: rgba(255, 255, 255, 0.95);
+      border-radius: 20px 20px 4px 20px;
+      padding: 12px 18px;
+      max-width: 82%;
+    }
+
+    /* AI Chat Bubble — Left Aligned with Warm Solar Glow */
+    .msg.ai {
+      align-self: flex-start;
+      background: linear-gradient(135deg, rgba(255, 120, 0, 0.16) 0%, rgba(40, 15, 0, 0.45) 100%);
+      border: 1px solid rgba(255, 140, 20, 0.35);
+      color: rgba(255, 240, 220, 0.98);
+      border-radius: 20px 20px 20px 4px;
+      padding: 14px 20px;
+      max-width: 85%;
+      box-shadow: 0 6px 24px rgba(255, 110, 0, 0.18);
+    }
+
+    /* Mobile-Optimized Lightweight Glowing Word Slide-Up */
+    .word-glowing {
+      display: inline-block;
+      opacity: 0;
+      transform: translate3d(0, 12px, 0);
+      text-shadow: 0 0 10px rgba(255, 160, 40, 0.45);
+      animation: wordGlowSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      margin-right: 0.28em;
+    }
+
+    @keyframes wordGlowSlide {
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    /* ── Mobile Responsive Overrides ──────────────────────────────────── */
+    @media (max-width: 600px) {
+      .welcome {
+        margin-bottom: 16px;
+        gap: 6px;
+      }
+      .chat-history {
+        max-height: 42vh;
+        max-height: 42dvh;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .msg {
+        font-size: 0.9rem;
+      }
+      .pill {
+        padding: 10px 10px 10px 16px;
+      }
+      .voice-btn {
+        width: 40px;
+        height: 40px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- Bottom atmospheric semi-glow -->
+  <div class="bottom-glow"></div>
+
+  <!-- UI overlay -->
+  <div class="ui">
+    <div class="spacer"></div>
+
+    <!-- Scrollable Chat History (AI left, User right) -->
+    <div class="chat-history" id="chat-history" aria-live="polite"></div>
+
+    <!-- Welcome text — each word slides up independently -->
+    <div class="welcome" id="welcome-text" aria-label="Welcome, Haziman">
+      <span>Welcome,</span>
+      <span>Haziman</span>
+    </div>
+
+    <!-- Glassy pill input -->
+    <div class="pill-wrap">
+      <div class="pill">
+        <input type="text" placeholder="At your service..." autocomplete="off" spellcheck="false">
+        <button class="voice-btn" title="Voice input" aria-label="Voice input">
+          <!-- Microphone SVG -->
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4z" />
+            <path
+              d="M19 10a1 1 0 0 0-2 0 5 5 0 0 1-10 0 1 1 0 0 0-2 0 7 7 0 0 0 6 6.92V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-3.08A7 7 0 0 0 19 10z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let W, H, cx, cy, R;
+    let sweepStart = null;
+    const SWEEP_DURATION = 2600; // ms — how long the full sweep takes
+
+    // AI speaking amplification state controller
+    let speakingAmp = 0;
+    let targetSpeakingAmp = 0;
+
+    window.setAISpeaking = function(isSpeaking) {
+      targetSpeakingAmp = isSpeaking ? 1.0 : 0.0;
+    };
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.scale(dpr, dpr);
+
+      cx = W / 2;
+      cy = H < 650 ? H * 0.33 : H * 0.38;
+      R = Math.min(W, H) * (W < 600 ? 0.22 : 0.20);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function noise(a, t) {
+      return Math.min(1, Math.max(0,
+        (Math.sin(a * 2.3 + t * 0.30) * 0.28 +
+          Math.sin(a * 5.1 - t * 0.55) * 0.22 +
+          Math.sin(a * 9.7 + t * 1.10) * 0.14 +
+          Math.sin(a * 1.4 - t * 0.18) * 0.26 +
+          Math.sin(a * 17.3 + t * 2.10) * 0.10) * 0.5 + 0.5
+      ));
+    }
+
+    // Hot-spot angle fixed at start (doesn't drift during intro sweep)
+    const HOT_A_BASE = -Math.PI * 0.35;
+
+    function draw() {
+      const now = Date.now();
+      if (!sweepStart) sweepStart = now;
+
+      // Silky smooth lerp for calm Siri-like state transitions
+      speakingAmp += (targetSpeakingAmp - speakingAmp) * 0.04;
+
+      // sweepP: 0 → 1 over SWEEP_DURATION
+      const rawP = Math.min(1, (now - sweepStart) / SWEEP_DURATION);
+      const sweepP = easeInOutCubic(rawP);
+      // How many radians have been revealed (clockwise from HOT_A_BASE)
+      const sweptRad = sweepP * Math.PI * 2;
+
+      ctx.clearRect(0, 0, W, H);
+      
+      const t = Date.now() * 0.001;
+      // Gentle, calm breathing pulse (Siri style ambient wave)
+      const breath = Math.sin(t * 2.2) * 0.5 + 0.5;
+
+      // hotA drifts calmly
+      const hotA = HOT_A_BASE + Math.sin(t * 0.12) * (0.25 + speakingAmp * 0.08);
+
+      /* 1 — Outer ambient bloom (calm, subtle atmospheric pulse) */
+      ctx.save();
+      ctx.globalAlpha = sweepP;
+      const bloomRadius = R * (4.5 + speakingAmp * (0.6 + breath * 0.4));
+      const bloomAlpha = 0.30 + speakingAmp * (0.10 + breath * 0.10);
+      const bloom = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, bloomRadius);
+      bloom.addColorStop(0, `rgba(160, 50, 0, ${bloomAlpha})`);
+      bloom.addColorStop(0.35, `rgba(80, 20, 0, ${bloomAlpha * 0.5})`);
+      bloom.addColorStop(1, 'rgba(0,  0, 0, 0)');
+      ctx.fillStyle = bloom;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
+      /* 2 — Corona rays (calm, graceful expansion) */
+      const STEPS = 480;
+      const FADE_W = 0.35; // radians of soft trailing edge
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // Clip to a circle so rays never hit the rectangular canvas edge
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * (2.1 + speakingAmp * 0.3), 0, Math.PI * 2);
+      ctx.clip();
+
+      // Initiation flare at HOT_A_BASE fades out completely as sweep completes (1 → 0)
+      const initFlareFade = Math.max(0, 1 - sweepP);
+
+      for (let i = 0; i < STEPS; i++) {
+        const a = (i / STEPS) * Math.PI * 2;
+
+        // Angular offset clockwise from HOT_A_BASE, normalised 0..2π
+        const offset = ((a - HOT_A_BASE) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+
+        // How far inside the swept region is this ray?
+        const inside = sweptRad - offset; // positive = revealed, negative = hidden
+
+        // Soft backward fade behind HOT_A_BASE so starting point is never cut off/empty behind
+        const distBehind = Math.PI * 2 - offset;
+        const backFade = distBehind < 0.45 ? (distBehind / 0.45) * 0.35 * initFlareFade : 0;
+
+        if (inside <= 0 && backFade <= 0) continue;
+
+        const frontFade = inside > 0 ? Math.min(1, inside / FADE_W) : 0;
+        const edgeFade = Math.max(frontFade, backFade);
+
+        const n = noise(a, t * (1 + speakingAmp * 0.15));
+        const d = Math.abs(Math.atan2(Math.sin(a - hotA), Math.cos(a - hotA)));
+        const hot = Math.pow(Math.max(0, 1 - d / 0.9), 2.2) * (0.7 + speakingAmp * 0.2);
+
+        // Extra initiation burst at start point that fades out as sweep completes
+        const dInit = Math.abs(Math.atan2(Math.sin(a - HOT_A_BASE), Math.cos(a - HOT_A_BASE)));
+        const initBurst = Math.pow(Math.max(0, 1 - dInit / 0.7), 2.0) * 0.8 * initFlareFade;
+
+        const intensity = Math.min(1.0, n * 0.55 + hot + initBurst);
+        // Calm, subtle ray extension with breathing
+        const rayLen = R * (0.08 + intensity * (0.65 + speakingAmp * (0.15 + breath * 0.12)));
+
+        const ix = cx + Math.cos(a) * (R + 2);
+        const iy = cy + Math.sin(a) * (R + 2);
+        const ox = cx + Math.cos(a) * (R + 2 + rayLen);
+        const oy = cy + Math.sin(a) * (R + 2 + rayLen);
+
+        const g = Math.round(60 + intensity * 170);
+        const b = Math.round(intensity * 20);
+        const alpha = (0.018 + intensity * 0.055) * edgeFade * (1 + speakingAmp * (0.2 + breath * 0.2));
+
+        const grad = ctx.createLinearGradient(ix, iy, ox, oy);
+        grad.addColorStop(0, `rgba(255, ${g}, ${b}, ${alpha * 9})`);
+        grad.addColorStop(0.25, `rgba(255, ${g}, ${b}, ${alpha * 4})`);
+        grad.addColorStop(0.65, `rgba(220, ${Math.round(g * 0.6)}, 0, ${alpha})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+        ctx.beginPath();
+        ctx.moveTo(ix, iy);
+        ctx.lineTo(ox, oy);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = (Math.PI * 2 * R / STEPS) * (1.8 + speakingAmp * 0.3);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      /* 3 — Rim ring (calm breathing glow) */
+      ctx.save();
+      ctx.globalAlpha = sweepP;
+      const rimRadius = R * (1.13 + speakingAmp * (0.08 + breath * 0.06));
+      const rim = ctx.createRadialGradient(cx, cy, R * 0.91, cx, cy, rimRadius);
+      rim.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      rim.addColorStop(0.42, `rgba(255, 140, 20, ${0.28 + speakingAmp * (0.15 + breath * 0.15)})`);
+      rim.addColorStop(0.55, `rgba(255, 210, 60, ${0.65 + speakingAmp * (0.20 + breath * 0.15)})`);
+      rim.addColorStop(0.68, `rgba(255, 130, 10, ${0.28 + speakingAmp * (0.15 + breath * 0.15)})`);
+      rim.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rim;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rimRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      /* 4 — Diamond flare (calm pulse when speaking) */
+      if (sweepP >= 0.88 || speakingAmp > 0.05) {
+        const flareAlpha = Math.max(speakingAmp * (0.5 + breath * 0.3), Math.min(1, (sweepP - 0.88) / 0.12));
+        const flicker = 0.88 + Math.sin(t * 3.0) * 0.04 + Math.sin(t * 7.0) * 0.03;
+        const flareSz = R * (0.38 + speakingAmp * (0.12 + breath * 0.10)) * flicker;
+        const fx = cx + Math.cos(hotA) * R;
+        const fy = cy + Math.sin(hotA) * R;
+
+        const flareG = ctx.createRadialGradient(fx, fy, 0, fx, fy, flareSz);
+        flareG.addColorStop(0, `rgba(255, 255, 200, ${0.95 * flicker * flareAlpha})`);
+        flareG.addColorStop(0.08, `rgba(255, 210,  60, ${0.85 * flicker * flareAlpha})`);
+        flareG.addColorStop(0.25, `rgba(255, 130,   0, ${0.55 * flicker * flareAlpha})`);
+        flareG.addColorStop(0.55, `rgba(200,  60,   0, ${0.20 * flicker * flareAlpha})`);
+        flareG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = flareG;
+        ctx.beginPath();
+        ctx.arc(fx, fy, flareSz, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      /* 5 — Dark moon */
+      const moon = ctx.createRadialGradient(cx - R * 0.12, cy - R * 0.12, 0, cx, cy, R);
+      moon.addColorStop(0, '#1c0803');
+      moon.addColorStop(0.5, '#0e0401');
+      moon.addColorStop(1, '#000000');
+      ctx.fillStyle = moon;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+  <script src="tomApi.js"></script>
+  <script>
+    const chatInput = document.querySelector('.pill input');
+    if (chatInput) {
+      chatInput.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter' && chatInput.value.trim() !== '') {
+          const userMessage = chatInput.value.trim();
+          chatInput.value = '';
+          await sendMessageToTOM(userMessage);
+        }
+      });
+    }
+
+    // Microphone Voice Input Listener (Speech-to-Text)
+    const voiceBtn = document.querySelector('.voice-btn');
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (voiceBtn && SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+
+      let isListening = false;
+
+      voiceBtn.addEventListener('click', () => {
+        if (!isListening) {
+          try {
+            recognition.start();
+            isListening = true;
+            voiceBtn.classList.add('listening');
+          } catch (e) {
+            isListening = false;
+            voiceBtn.classList.remove('listening');
+          }
+        } else {
+          try { recognition.stop(); } catch (e) {}
+          isListening = false;
+          voiceBtn.classList.remove('listening');
+        }
+      });
+
+      recognition.onresult = async (event) => {
+        const transcript = event.results[0][0].transcript;
+        isListening = false;
+        voiceBtn.classList.remove('listening');
+        if (transcript && transcript.trim() !== '') {
+          if (chatInput) chatInput.value = '';
+          await sendMessageToTOM(transcript.trim());
+        }
+      };
+
+      recognition.onend = recognition.onerror = () => {
+        isListening = false;
+        voiceBtn.classList.remove('listening');
+      };
+    } else if (voiceBtn) {
+      voiceBtn.addEventListener('click', () => {
+        alert("Voice speech recognition is supported on Google Chrome, Microsoft Edge, and Safari.");
+      });
+    }
+
+    // Boot-up / Intro Audio Playback (TOM INTRO.mp3)
+    function initBootAudio() {
+      const introAudio = new Audio('TOM INTRO.mp3');
+      introAudio.volume = 0.85;
+
+      const triggerSpeakingGlow = () => {
+        if (typeof window.setAISpeaking === 'function') {
+          window.setAISpeaking(true);
+        }
+      };
+
+      const endSpeakingGlow = () => {
+        if (typeof window.setAISpeaking === 'function') {
+          window.setAISpeaking(false);
+        }
+      };
+
+      const startPlayback = () => {
+        triggerSpeakingGlow();
+        introAudio.play().then(() => {
+          introAudio.onended = endSpeakingGlow;
+        }).catch(() => {
+          endSpeakingGlow();
+          // Fallback on first user interaction if browser blocks auto-play
+          const playOnInteraction = () => {
+            triggerSpeakingGlow();
+            introAudio.play().then(() => {
+              introAudio.onended = endSpeakingGlow;
+            }).catch(endSpeakingGlow);
+            document.removeEventListener('click', playOnInteraction);
+            document.removeEventListener('keydown', playOnInteraction);
+            document.removeEventListener('touchstart', playOnInteraction);
+          };
+
+          document.addEventListener('click', playOnInteraction, { once: true });
+          document.addEventListener('keydown', playOnInteraction, { once: true });
+          document.addEventListener('touchstart', playOnInteraction, { once: true });
+        });
+      };
+
+      startPlayback();
+    }
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      initBootAudio();
+    } else {
+      document.addEventListener('DOMContentLoaded', initBootAudio);
+    }
+  </script>
+</body>
+
+</html>

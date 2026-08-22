@@ -1,0 +1,368 @@
+<!--
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eclipse</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 0;
+    }
+
+    /* ── Bottom semi-circle atmospheric glow ──────────────────────── */
+    .bottom-glow {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 60vh;
+      background: radial-gradient(ellipse 95% 48% at 50% 100%,
+          rgba(160, 52, 0, 0.28) 0%,
+          rgba(100, 28, 0, 0.16) 30%,
+          rgba(50, 10, 0, 0.08) 55%,
+          transparent 75%);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* ── UI layer sits above canvas ───────────────────────────────────── */
+    .ui {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 48px;
+      pointer-events: none;
+    }
+
+    .spacer {
+      display: none;
+    }
+
+    /* ── Welcome text ─────────────────────────────────────────────────── */
+    .welcome {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 36px;
+      overflow: hidden;
+    }
+
+    .welcome span {
+      display: block;
+      font-family: 'Neue Haas Grotesk Display Pro', 'HelveticaNeue', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: clamp(1rem, 2vw, 3.2rem);
+      letter-spacing: 0.01em;
+      color: rgba(255, 255, 255, 0.92);
+      opacity: 0;
+      transform: translateY(36px);
+      animation: slideUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Stagger each word */
+    .welcome span:nth-child(1) {
+      animation-delay: 0.4s;
+      font-weight: 300;
+    }
+
+    .welcome span:nth-child(2) {
+      animation-delay: 0.65s;
+      font-weight: 600;
+
+      /* Gradient background */
+      background-image: linear-gradient(135deg, rgb(255, 196, 0) 0%, rgba(214, 100, 0, 0.95) 100%);
+
+      /* Clip gradient to text */
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+
+      /* Fallback color for older browsers */
+      color: rgba(255, 196, 1, 0.95);
+    }
+
+    @keyframes slideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ── Pill input box ───────────────────────────────────────────────── */
+    .pill-wrap {
+      pointer-events: all;
+      width: min(520px, 88vw);
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding: 14px 14px 14px 24px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      gap: 12px;
+    }
+
+    .pill input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Neue Haas Grotesk Display Pro', 'HelveticaNeue', 'Helvetica Neue', Helvetica, sans-serif;
+      font-size: 0.95rem;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.85);
+      letter-spacing: 0.01em;
+    }
+
+    .pill input::placeholder {
+      color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* Voice button */
+    .voice-btn {
+      flex-shrink: 0;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 130, 20, 0.18);
+      border: 1px solid rgba(255, 130, 20, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .voice-btn:hover {
+      background: rgba(255, 130, 20, 0.35);
+      box-shadow: 0 0 16px rgba(255, 120, 0, 0.4);
+    }
+
+    .voice-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: rgba(255, 160, 50, 0.95);
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- Bottom atmospheric semi-glow -->
+<div class="bottom-glow"></div>
+
+<!-- UI overlay -->
+<div class="ui">
+  <div class="spacer"></div>
+
+  <!-- Welcome text — each word slides up independently -->
+  <div class="welcome" aria-label="Welcome, Haziman">
+    <span>Welcome,</span>
+    <span>Haziman</span>
+  </div>
+
+  <!-- Glassy pill input -->
+  <div class="pill-wrap">
+    <div class="pill">
+      <input type="text" placeholder="At your service..." autocomplete="off" spellcheck="false">
+      <button class="voice-btn" title="Voice input" aria-label="Voice input">
+        <!-- Microphone SVG -->
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4z" />
+          <path
+            d="M19 10a1 1 0 0 0-2 0 5 5 0 0 1-10 0 1 1 0 0 0-2 0 7 7 0 0 0 6 6.92V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-3.08A7 7 0 0 0 19 10z" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  let W, H, cx, cy, R;
+  let sweepStart = null;
+  const SWEEP_DURATION = 2600; // ms — how long the full sweep takes
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    cx = W / 2;
+    cy = H * 0.38;
+    R = Math.min(W, H) * 0.20;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function noise(a, t) {
+    return Math.min(1, Math.max(0,
+      (Math.sin(a * 2.3 + t * 0.30) * 0.28 +
+        Math.sin(a * 5.1 - t * 0.55) * 0.22 +
+        Math.sin(a * 9.7 + t * 1.10) * 0.14 +
+        Math.sin(a * 1.4 - t * 0.18) * 0.26 +
+        Math.sin(a * 17.3 + t * 2.10) * 0.10) * 0.5 + 0.5
+    ));
+  }
+
+  // Hot-spot angle fixed at start (doesn't drift during intro sweep)
+  const HOT_A_BASE = -Math.PI * 0.35;
+
+  function draw() {
+    const now = Date.now();
+    if (!sweepStart) sweepStart = now;
+
+    // sweepP: 0 → 1 over SWEEP_DURATION
+    const rawP = Math.min(1, (now - sweepStart) / SWEEP_DURATION);
+    const sweepP = easeInOutCubic(rawP);
+    // How many radians have been revealed (clockwise from HOT_A_BASE)
+    const sweptRad = sweepP * Math.PI * 2;
+
+    ctx.clearRect(0, 0, W, H);
+    const t = Date.now() * 0.001;
+
+    // hotA always drifts — no lock, no jump at sweep completion
+    const hotA = HOT_A_BASE + Math.sin(t * 0.12) * 0.25;
+
+    /* 1 — Outer ambient bloom (fades in with sweep) */
+    ctx.save();
+    ctx.globalAlpha = sweepP;
+    const bloom = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 4.5);
+    bloom.addColorStop(0, 'rgba(90, 28, 0, 0.30)');
+    bloom.addColorStop(0.3, 'rgba(50, 10, 0, 0.15)');
+    bloom.addColorStop(1, 'rgba(0,  0, 0, 0)');
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    /* 2 — Corona: smooth radial blobs (no banding/streak artifacts) */
+    const BLOBS = 90;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (let i = 0; i < BLOBS; i++) {
+      const a = (i / BLOBS) * Math.PI * 2;
+
+      // Sweep filter — only show revealed portion
+      const offset = ((a - HOT_A_BASE) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const inside = sweptRad - offset;
+      if (inside <= 0) continue;
+      const edgeFade = Math.min(1, inside / 0.4);
+
+      const n = noise(a, t);
+      const d = Math.abs(Math.atan2(Math.sin(a - hotA), Math.cos(a - hotA)));
+      const hot = Math.pow(Math.max(0, 1 - d / 1.1), 2.0) * 0.8;
+      const intensity = Math.min(1.0, n * 0.7 + hot);
+
+      // Blob radius and centre sit just outside moon edge
+      const blobR = R * (0.12 + intensity * 0.38);
+      const dist = R + blobR * 0.45;
+      const bx = cx + Math.cos(a) * dist;
+      const by = cy + Math.sin(a) * dist;
+
+      const gVal = Math.round(80 + intensity * 140);
+      const alpha = (0.04 + intensity * 0.09) * edgeFade;
+
+      const gr = ctx.createRadialGradient(bx, by, 0, bx, by, blobR);
+      gr.addColorStop(0, `rgba(255, ${gVal}, 10, ${alpha * 2.5})`);
+      gr.addColorStop(0.4, `rgba(240, ${Math.round(gVal * 0.7)}, 0, ${alpha})`);
+      gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(bx, by, blobR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    /* 3 — Rim ring (fades in with sweep) */
+    ctx.save();
+    ctx.globalAlpha = sweepP;
+    const rim = ctx.createRadialGradient(cx, cy, R * 0.91, cx, cy, R * 1.13);
+    rim.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    rim.addColorStop(0.42, 'rgba(255, 140, 20, 0.28)');
+    rim.addColorStop(0.55, 'rgba(255, 210, 60, 0.65)');
+    rim.addColorStop(0.68, 'rgba(255, 130, 10, 0.28)');
+    rim.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 1.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    /* 4 — Diamond flare (only after sweep completes ≥95%) */
+    if (sweepP >= 0.88) {
+      const flareAlpha = Math.min(1, (sweepP - 0.88) / 0.12); // 0→1 in last 12%
+      const flicker = 0.88 + Math.sin(t * 4.3) * 0.06 + Math.sin(t * 11.7) * 0.04;
+      const flareSz = R * 0.38 * flicker;
+      const fx = cx + Math.cos(hotA) * R;
+      const fy = cy + Math.sin(hotA) * R;
+
+      const flareG = ctx.createRadialGradient(fx, fy, 0, fx, fy, flareSz);
+      flareG.addColorStop(0, `rgba(255, 255, 200, ${0.95 * flicker * flareAlpha})`);
+      flareG.addColorStop(0.08, `rgba(255, 210,  60, ${0.85 * flicker * flareAlpha})`);
+      flareG.addColorStop(0.25, `rgba(255, 130,   0, ${0.55 * flicker * flareAlpha})`);
+      flareG.addColorStop(0.55, `rgba(200,  60,   0, ${0.20 * flicker * flareAlpha})`);
+      flareG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = flareG;
+      ctx.beginPath();
+      ctx.arc(fx, fy, flareSz, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /* 5 — Dark moon (always at full opacity — appears from frame 1) */
+    const moon = ctx.createRadialGradient(cx - R * 0.12, cy - R * 0.12, 0, cx, cy, R);
+    moon.addColorStop(0, '#1c0803');
+    moon.addColorStop(0.5, '#0e0401');
+    moon.addColorStop(1, '#000000');
+    ctx.fillStyle = moon;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+</script>
+</body>
+
+</html>
+-->
