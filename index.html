@@ -377,20 +377,22 @@
 
     function noise(a, t) {
       return Math.min(1, Math.max(0,
-        (Math.sin(a * 2.3 + t * 0.30) * 0.28 +
-          Math.sin(a * 5.1 - t * 0.55) * 0.22 +
-          Math.sin(a * 9.7 + t * 1.10) * 0.14 +
-          Math.sin(a * 1.4 - t * 0.18) * 0.26 +
-          Math.sin(a * 17.3 + t * 2.10) * 0.10) * 0.5 + 0.5
+        (Math.sin(a * 2.3 + t * 0.06) * 0.38 +
+          Math.sin(a * 4.2 - t * 0.08) * 0.32 +
+          Math.sin(a * 6.5 + t * 0.10) * 0.18 +
+          Math.sin(a * 1.4 - t * 0.04) * 0.12) * 0.5 + 0.5
       ));
     }
 
-    // Hot-spot angle fixed at start (doesn't drift during intro sweep)
+    // Hot-spot angle fixed at start
     const HOT_A_BASE = -Math.PI * 0.35;
 
     function draw() {
       const now = Date.now();
-      if (!sweepStart) sweepStart = now;
+      if (!sweepStart) {
+        sweepStart = now;
+        initBootAudio();
+      }
 
       // Silky smooth lerp for calm Siri-like state transitions
       speakingAmp += (targetSpeakingAmp - speakingAmp) * 0.04;
@@ -405,16 +407,16 @@
       
       const t = Date.now() * 0.001;
       // Gentle, calm breathing pulse (Siri style ambient wave)
-      const breath = Math.sin(t * 2.2) * 0.5 + 0.5;
+      const breath = Math.sin(t * 1.8) * 0.5 + 0.5;
 
-      // hotA drifts calmly
-      const hotA = HOT_A_BASE + Math.sin(t * 0.12) * (0.25 + speakingAmp * 0.08);
+      // hotA stays anchored and calm
+      const hotA = HOT_A_BASE + Math.sin(t * 0.08) * 0.15;
 
       /* 1 — Outer ambient bloom (calm, subtle atmospheric pulse) */
       ctx.save();
       ctx.globalAlpha = sweepP;
-      const bloomRadius = R * (4.5 + speakingAmp * (0.6 + breath * 0.4));
-      const bloomAlpha = 0.30 + speakingAmp * (0.10 + breath * 0.10);
+      const bloomRadius = R * (4.5 + speakingAmp * (0.4 + breath * 0.3));
+      const bloomAlpha = 0.30 + speakingAmp * (0.08 + breath * 0.08);
       const bloom = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, bloomRadius);
       bloom.addColorStop(0, `rgba(160, 50, 0, ${bloomAlpha})`);
       bloom.addColorStop(0.35, `rgba(80, 20, 0, ${bloomAlpha * 0.5})`);
@@ -423,7 +425,7 @@
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
 
-      /* 2 — Corona rays (calm, graceful expansion) */
+      /* 2 — Corona rays (stationary anchored position, calm breathing glow) */
       const STEPS = 480;
       const FADE_W = 0.35; // radians of soft trailing edge
 
@@ -431,7 +433,7 @@
       ctx.globalCompositeOperation = 'lighter';
       // Clip to a circle so rays never hit the rectangular canvas edge
       ctx.beginPath();
-      ctx.arc(cx, cy, R * (2.1 + speakingAmp * 0.3), 0, Math.PI * 2);
+      ctx.arc(cx, cy, R * (2.1 + speakingAmp * 0.2), 0, Math.PI * 2);
       ctx.clip();
 
       // Initiation flare at HOT_A_BASE fades out completely as sweep completes (1 → 0)
@@ -455,17 +457,18 @@
         const frontFade = inside > 0 ? Math.min(1, inside / FADE_W) : 0;
         const edgeFade = Math.max(frontFade, backFade);
 
-        const n = noise(a, t * (1 + speakingAmp * 0.15));
+        // Stationary noise pattern - zero spinning!
+        const n = noise(a, t);
         const d = Math.abs(Math.atan2(Math.sin(a - hotA), Math.cos(a - hotA)));
-        const hot = Math.pow(Math.max(0, 1 - d / 0.9), 2.2) * (0.7 + speakingAmp * 0.2);
+        const hot = Math.pow(Math.max(0, 1 - d / 0.9), 2.2) * 0.7;
 
         // Extra initiation burst at start point that fades out as sweep completes
         const dInit = Math.abs(Math.atan2(Math.sin(a - HOT_A_BASE), Math.cos(a - HOT_A_BASE)));
         const initBurst = Math.pow(Math.max(0, 1 - dInit / 0.7), 2.0) * 0.8 * initFlareFade;
 
         const intensity = Math.min(1.0, n * 0.55 + hot + initBurst);
-        // Calm, subtle ray extension with breathing
-        const rayLen = R * (0.08 + intensity * (0.65 + speakingAmp * (0.15 + breath * 0.12)));
+        // Calm, subtle breathing glow without position shift
+        const rayLen = R * (0.08 + intensity * (0.65 + speakingAmp * (0.10 + breath * 0.08)));
 
         const ix = cx + Math.cos(a) * (R + 2);
         const iy = cy + Math.sin(a) * (R + 2);
@@ -474,7 +477,7 @@
 
         const g = Math.round(60 + intensity * 170);
         const b = Math.round(intensity * 20);
-        const alpha = (0.018 + intensity * 0.055) * edgeFade * (1 + speakingAmp * (0.2 + breath * 0.2));
+        const alpha = (0.018 + intensity * 0.055) * edgeFade * (1 + speakingAmp * (0.15 + breath * 0.15));
 
         const grad = ctx.createLinearGradient(ix, iy, ox, oy);
         grad.addColorStop(0, `rgba(255, ${g}, ${b}, ${alpha * 9})`);
@@ -486,7 +489,7 @@
         ctx.moveTo(ix, iy);
         ctx.lineTo(ox, oy);
         ctx.strokeStyle = grad;
-        ctx.lineWidth = (Math.PI * 2 * R / STEPS) * (1.8 + speakingAmp * 0.3);
+        ctx.lineWidth = (Math.PI * 2 * R / STEPS) * 1.8;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
@@ -606,7 +609,12 @@
     }
 
     // Boot-up / Intro Audio Playback (TOM INTRO.mp3)
+    let bootAudioTriggered = false;
+
     function initBootAudio() {
+      if (bootAudioTriggered) return;
+      bootAudioTriggered = true;
+
       const introAudio = new Audio('TOM INTRO.mp3');
       introAudio.volume = 0.85;
 
@@ -628,7 +636,6 @@
           introAudio.onended = endSpeakingGlow;
         }).catch(() => {
           endSpeakingGlow();
-          // Fallback on first user interaction if browser blocks auto-play
           const playOnInteraction = () => {
             triggerSpeakingGlow();
             introAudio.play().then(() => {

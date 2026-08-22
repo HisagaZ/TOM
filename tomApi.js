@@ -107,7 +107,8 @@ async function sendMessageToTOM(userMessage) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-session-id": "web_ui_client" 
+        "x-session-id": "web_ui_client",
+        "ngrok-skip-browser-warning": "69420"
       },
       body: JSON.stringify({
         message: userMessage
