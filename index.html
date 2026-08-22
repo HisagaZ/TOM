@@ -354,6 +354,53 @@
       targetSpeakingAmp = isSpeaking ? 1.0 : 0.0;
     };
 
+    // Boot-up / Intro Audio Playback (TOM INTRO.mp3)
+    let bootAudioTriggered = false;
+
+    function initBootAudio() {
+      if (bootAudioTriggered) return;
+      bootAudioTriggered = true;
+
+      const introAudio = new Audio('TOM INTRO.mp3');
+      introAudio.volume = 0.85;
+
+      const triggerSpeakingGlow = () => {
+        if (typeof window.setAISpeaking === 'function') {
+          window.setAISpeaking(true);
+        }
+      };
+
+      const endSpeakingGlow = () => {
+        if (typeof window.setAISpeaking === 'function') {
+          window.setAISpeaking(false);
+        }
+      };
+
+      const startPlayback = () => {
+        triggerSpeakingGlow();
+        introAudio.play().then(() => {
+          introAudio.onended = endSpeakingGlow;
+        }).catch(() => {
+          endSpeakingGlow();
+          const playOnInteraction = () => {
+            triggerSpeakingGlow();
+            introAudio.play().then(() => {
+              introAudio.onended = endSpeakingGlow;
+            }).catch(endSpeakingGlow);
+            document.removeEventListener('click', playOnInteraction);
+            document.removeEventListener('keydown', playOnInteraction);
+            document.removeEventListener('touchstart', playOnInteraction);
+          };
+
+          document.addEventListener('click', playOnInteraction, { once: true });
+          document.addEventListener('keydown', playOnInteraction, { once: true });
+          document.addEventListener('touchstart', playOnInteraction, { once: true });
+        });
+      };
+
+      startPlayback();
+    }
+
     function easeInOutCubic(t) {
       return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     }
@@ -606,59 +653,6 @@
       voiceBtn.addEventListener('click', () => {
         alert("Voice speech recognition is supported on Google Chrome, Microsoft Edge, and Safari.");
       });
-    }
-
-    // Boot-up / Intro Audio Playback (TOM INTRO.mp3)
-    let bootAudioTriggered = false;
-
-    function initBootAudio() {
-      if (bootAudioTriggered) return;
-      bootAudioTriggered = true;
-
-      const introAudio = new Audio('TOM INTRO.mp3');
-      introAudio.volume = 0.85;
-
-      const triggerSpeakingGlow = () => {
-        if (typeof window.setAISpeaking === 'function') {
-          window.setAISpeaking(true);
-        }
-      };
-
-      const endSpeakingGlow = () => {
-        if (typeof window.setAISpeaking === 'function') {
-          window.setAISpeaking(false);
-        }
-      };
-
-      const startPlayback = () => {
-        triggerSpeakingGlow();
-        introAudio.play().then(() => {
-          introAudio.onended = endSpeakingGlow;
-        }).catch(() => {
-          endSpeakingGlow();
-          const playOnInteraction = () => {
-            triggerSpeakingGlow();
-            introAudio.play().then(() => {
-              introAudio.onended = endSpeakingGlow;
-            }).catch(endSpeakingGlow);
-            document.removeEventListener('click', playOnInteraction);
-            document.removeEventListener('keydown', playOnInteraction);
-            document.removeEventListener('touchstart', playOnInteraction);
-          };
-
-          document.addEventListener('click', playOnInteraction, { once: true });
-          document.addEventListener('keydown', playOnInteraction, { once: true });
-          document.addEventListener('touchstart', playOnInteraction, { once: true });
-        });
-      };
-
-      startPlayback();
-    }
-
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
-      initBootAudio();
-    } else {
-      document.addEventListener('DOMContentLoaded', initBootAudio);
     }
   </script>
 </body>
