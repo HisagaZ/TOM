@@ -175,59 +175,39 @@ async function toggleVoiceCall() {
   }
 }
 
-// Send Text Message (Strictly routed through Vapi session for TOM's native voice)
+// Send Text Message (Direct to n8n webhook first, then streamed out loud via Vapi voice)
 async function sendMessageToTOM(userMessage) {
   if (!userMessage || !userMessage.trim()) return;
 
   appendUserMessage(userMessage);
-  const instance = initVapi();
 
-  // Helper to send user message to active Vapi instance
-  const sendToVapi = (vapiInst, msgText) => {
-    if (!vapiInst) return false;
-    try {
-      if (typeof vapiInst.addMessage === 'function') {
-        vapiInst.addMessage({ role: 'user', content: msgText });
-        return true;
-      }
-      if (typeof vapiInst.send === 'function') {
-        vapiInst.send({ type: 'add-message', message: { role: 'user', content: msgText } });
-        return true;
-      }
-      if (typeof vapiInst.say === 'function') {
-        vapiInst.say(msgText);
-        return true;
-      }
-    } catch (e) {
-      console.warn("Vapi message send failed:", e);
-    }
-    return false;
-  };
-
-  // If a Vapi voice call is active, route text directly to Vapi
-  if (isCallActive && instance) {
-    sendToVapi(instance, userMessage);
-    return;
-  }
-
-  // If no Vapi call is active, start Vapi voice session first so TOM speaks
   try {
-    await startVoiceCall();
-    if (vapi) {
-      sendToVapi(vapi, userMessage);
-      return;
-    }
-  } catch (e) {
-    console.warn("Could not auto-start Vapi call for text input, using n8n text fallback:", e);
-  }
-
-  // Fallback to n8n Webhook text rendering if Vapi call cannot connect
-  try {
+    // 1. Directly trigger n8n Webhook workflow
+    console.log("Sending prompt to n8n webhook:", userMessage);
     const data = await fetchN8N(userMessage);
     const responseText = extractResponseText(data);
+    
+    // 2. Render response on UI screen
     renderAIMessage(responseText);
+
+    // 3. Speak n8n's response out loud using TOM's Vapi voice!
+    const instance = initVapi();
+    if (instance) {
+      try {
+        if (typeof instance.say === 'function') {
+          instance.say(responseText);
+        } else if (typeof instance.send === 'function') {
+          instance.send({
+            type: 'add-message',
+            message: { role: 'assistant', content: responseText }
+          });
+        }
+      } catch (voiceErr) {
+        console.warn("Vapi voice playback error:", voiceErr);
+      }
+    }
   } catch (error) {
-    console.error("Error communicating with TOM:", error);
+    console.error("Error communicating with TOM via n8n:", error);
     renderAIMessage("Apologies, I encountered an issue connecting to TOM.");
   }
 }
