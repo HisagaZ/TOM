@@ -593,6 +593,7 @@
 
     draw();
   </script>
+  <script src="vapi.bundle.js"></script>
   <script src="tomApi.js"></script>
   <script>
     const chatInput = document.querySelector('.pill input');
@@ -606,52 +607,14 @@
       });
     }
 
-    // Microphone Voice Input Listener (Speech-to-Text)
+    // Microphone Voice Input Listener (Vapi Web SDK Call Toggle)
     const voiceBtn = document.querySelector('.voice-btn');
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-    if (voiceBtn && SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-US';
-
-      let isListening = false;
-
-      voiceBtn.addEventListener('click', () => {
-        if (!isListening) {
-          try {
-            recognition.start();
-            isListening = true;
-            voiceBtn.classList.add('listening');
-          } catch (e) {
-            isListening = false;
-            voiceBtn.classList.remove('listening');
-          }
-        } else {
-          try { recognition.stop(); } catch (e) {}
-          isListening = false;
-          voiceBtn.classList.remove('listening');
+    if (voiceBtn) {
+      voiceBtn.addEventListener('click', async () => {
+        if (typeof toggleVoiceCall === 'function') {
+          await toggleVoiceCall();
         }
-      });
-
-      recognition.onresult = async (event) => {
-        const transcript = event.results[0][0].transcript;
-        isListening = false;
-        voiceBtn.classList.remove('listening');
-        if (transcript && transcript.trim() !== '') {
-          if (chatInput) chatInput.value = '';
-          await sendMessageToTOM(transcript.trim());
-        }
-      };
-
-      recognition.onend = recognition.onerror = () => {
-        isListening = false;
-        voiceBtn.classList.remove('listening');
-      };
-    } else if (voiceBtn) {
-      voiceBtn.addEventListener('click', () => {
-        alert("Voice speech recognition is supported on Google Chrome, Microsoft Edge, and Safari.");
       });
     }
   </script>
