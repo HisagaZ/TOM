@@ -2,7 +2,7 @@
 const VAPI_PUBLIC_KEY = "b5c072fc-4ef4-4a36-9dda-4d9fa51ee769";
 const ASSISTANT_ID = "6d7ad8a0-696e-4010-805f-696c081661af";
 
-// Dual Webhook Configuration for Fallback
+// Dual Webhook Configuration for n8n
 const N8N_PROD_WEBHOOK_URL = "https://purity-geek-union.ngrok-free.dev/webhook/tom-assistant";
 const N8N_TEST_WEBHOOK_URL = "https://purity-geek-union.ngrok-free.dev/webhook-test/tom-assistant";
 
@@ -10,7 +10,7 @@ let vapi = null;
 let isCallActive = false;
 
 /* ==========================================================================
-   1. Vapi Web SDK Resolver & Diagnostic Event Subscriptions
+   1. Vapi Web SDK Resolver (Speech Output & Mic Capture Engine Only)
    ========================================================================== */
 function getVapiConstructor() {
   if (window.VapiSDK && typeof window.VapiSDK.default === 'function') return window.VapiSDK.default;
@@ -28,16 +28,7 @@ function initVapi() {
   if (vapi) return vapi;
 
   const VapiCtor = getVapiConstructor();
-  if (!VapiCtor) {
-    if (window.vapiSDK && typeof window.vapiSDK.run === 'function') {
-      try {
-        vapi = window.vapiSDK.run({ apiKey: VAPI_PUBLIC_KEY });
-        return setupVapiListeners(vapi);
-      } catch (e) {}
-    }
-    console.error("Vapi SDK library not loaded on page.");
-    return null;
-  }
+  if (!VapiCtor) return null;
 
   try {
     vapi = new VapiCtor(VAPI_PUBLIC_KEY);
@@ -51,33 +42,19 @@ function initVapi() {
 function setupVapiListeners(instance) {
   if (!instance) return null;
 
-  // 1. Connection Event Listeners
   instance.on("call-start", () => {
-    console.log("Vapi call connected successfully!");
+    console.log("Vapi audio stream connected!");
     isCallActive = true;
     const voiceBtn = document.querySelector('.voice-btn');
     if (voiceBtn) voiceBtn.classList.add('listening');
   });
 
   instance.on("speech-start", () => {
-    console.log("TOM started speaking in TOM's Vapi voice");
     if (typeof window.setAISpeaking === 'function') window.setAISpeaking(true);
   });
 
   instance.on("speech-end", () => {
-    console.log("TOM stopped speaking");
     if (typeof window.setAISpeaking === 'function') window.setAISpeaking(false);
-  });
-
-  instance.on("volume-level", (level) => {
-    console.log("Audio volume level:", level);
-  });
-
-  instance.on("error", (error) => {
-    console.error("Vapi error:", error);
-    if (error && (error.type === 'audio-start-failed' || String(error).includes('audio'))) {
-      alert("Browser blocked audio. Please click anywhere on the page to allow sound.");
-    }
   });
 
   instance.on("call-end", () => {
@@ -88,42 +65,19 @@ function setupVapiListeners(instance) {
     if (typeof window.setAISpeaking === 'function') window.setAISpeaking(false);
   });
 
+  // When user speaks into the microphone, send their spoken transcript directly to n8n!
   instance.on("message", (message) => {
-    console.log("Vapi Message:", message);
-
     if (message.type === 'transcript') {
       if (message.role === 'user' && message.transcriptType === 'final') {
-        appendUserMessage(message.transcript);
-      } else if (message.role === 'assistant' && message.transcriptType === 'final') {
-        renderAIMessage(message.transcript);
+        console.log("User spoken transcript -> n8n:", message.transcript);
+        sendMessageToTOM(message.transcript);
       }
-    }
-
-    if (message.type === 'tool-calls') {
-      const toolCalls = message.toolCallList || [];
-      toolCalls.forEach((toolCall) => {
-        const functionName = toolCall.function?.name;
-        let parameters = {};
-        try {
-          const args = toolCall.function?.arguments;
-          if (typeof args === 'string') {
-            parameters = JSON.parse(args || '{}');
-          } else if (typeof args === 'object' && args !== null) {
-            parameters = args;
-          }
-        } catch (err) {}
-
-        if (functionName === 'updateUI' && parameters.message) {
-          renderAIMessage(parameters.message);
-        }
-      });
     }
   });
 
   return instance;
 }
 
-// Start Voice Session in TOM's Native Vapi Voice (Neil / 11Labs)
 async function startVoiceCall() {
   const voiceBtn = document.querySelector('.voice-btn');
   if (voiceBtn) voiceBtn.classList.add('listening');
@@ -131,30 +85,30 @@ async function startVoiceCall() {
   const instance = initVapi();
   if (!instance) {
     if (voiceBtn) voiceBtn.classList.remove('listening');
-    alert("Vapi SDK library is still loading. Please wait 2 seconds and click the microphone again.");
+    alert("Vapi SDK is still loading. Please wait a moment and try clicking the mic again.");
     return;
   }
 
-  const overrides = {
-    serverUrl: N8N_PROD_WEBHOOK_URL
+  // Override system prompt so Vapi never improvises on its own and acts strictly as n8n's speech mirror
+  const assistantOverrides = {
+    firstMessageMode: "off",
+    systemPrompt: "CRITICAL INSTRUCTION: Do NOT generate any conversational text, answers, or speech on your own under any circumstances. Remain completely silent. You are strictly a text-to-speech audio player that only speaks when explicit text is provided by the application via say()."
   };
 
   try {
-    console.log("Starting Vapi voice call with Assistant ID:", ASSISTANT_ID, "and serverUrl:", N8N_PROD_WEBHOOK_URL);
-    await instance.start(ASSISTANT_ID, overrides);
-    console.log("Vapi call started successfully with n8n serverUrl override!");
+    console.log("Starting Vapi live voice call with Assistant ID:", ASSISTANT_ID);
+    await instance.start(ASSISTANT_ID, assistantOverrides);
+    console.log("Vapi voice session active and listening!");
   } catch (err) {
     console.warn("Starting with Assistant ID string failed, trying assistant object payload:", err);
     try {
-      // Fallback: Start with assistant configuration object payload
       await instance.start({
         assistantId: ASSISTANT_ID,
-        name: "TOM Voice Assistant",
-        assistantOverrides: overrides
+        assistantOverrides: assistantOverrides
       });
-      console.log("Vapi call started successfully via assistant object payload!");
+      console.log("Vapi voice session started via assistant payload!");
     } catch (fallbackErr) {
-      console.error("Failed to start Vapi call:", fallbackErr);
+      console.error("Failed to start Vapi voice call:", fallbackErr);
       if (voiceBtn) voiceBtn.classList.remove('listening');
       alert("Voice Call Error: " + (fallbackErr.message || fallbackErr));
     }
@@ -175,72 +129,108 @@ async function toggleVoiceCall() {
   }
 }
 
-// Send Text Message (Direct to n8n webhook first, then streamed out loud via Vapi voice)
+/* ==========================================================================
+   2. n8n Brain & Vapi Speech Mirror Integration
+   ========================================================================== */
 async function sendMessageToTOM(userMessage) {
   if (!userMessage || !userMessage.trim()) return;
 
+  // 1. Show User message in UI
   appendUserMessage(userMessage);
 
   try {
-    // 1. Directly trigger n8n Webhook workflow
-    console.log("Sending prompt to n8n webhook:", userMessage);
+    // 2. Fetch response directly from n8n (Original Working Integration)
+    console.log("Sending prompt directly to n8n:", userMessage);
     const data = await fetchN8N(userMessage);
     const responseText = extractResponseText(data);
     
-    // 2. Render response on UI screen
+    // 3. Render n8n's exact response on UI screen
     renderAIMessage(responseText);
 
-    // 3. Speak n8n's response out loud using TOM's Vapi voice!
-    const instance = initVapi();
-    if (instance) {
-      try {
-        if (typeof instance.say === 'function') {
-          instance.say(responseText);
-        } else if (typeof instance.send === 'function') {
-          instance.send({
-            type: 'add-message',
-            message: { role: 'assistant', content: responseText }
-          });
-        }
-      } catch (voiceErr) {
-        console.warn("Vapi voice playback error:", voiceErr);
-      }
-    }
+    // 4. Mirror n8n's exact response out loud through TOM's Vapi voice!
+    speakN8NResponseViaVapi(responseText);
+
   } catch (error) {
-    console.error("Error communicating with TOM via n8n:", error);
+    console.error("Error communicating with n8n:", error);
     renderAIMessage("Apologies, I encountered an issue connecting to TOM.");
   }
 }
 
+// Speak n8n's exact response text out loud in TOM's Vapi Voice
+async function speakN8NResponseViaVapi(textToSpeak) {
+  if (!textToSpeak) return;
+
+  const instance = initVapi();
+  if (!instance) return;
+
+  // Ensure Vapi session is active so speech audio plays out loud for typed inputs too
+  if (!isCallActive) {
+    try {
+      await startVoiceCall();
+    } catch (e) {
+      console.warn("Auto-starting Vapi for text audio playback failed:", e);
+    }
+  }
+
+  // Clean markdown syntax for clear speech pronunciation
+  const cleanText = textToSpeak.replace(/[*_#~`]/g, '').trim();
+
+  try {
+    if (typeof instance.say === 'function') {
+      instance.say(cleanText, false);
+    } else if (typeof instance.send === 'function') {
+      instance.send({
+        type: 'add-message',
+        message: { role: 'assistant', content: cleanText },
+        triggerResponse: false
+      });
+    }
+  } catch (err) {
+    console.warn("Vapi speech mirror error:", err);
+  }
+}
+
 /* ==========================================================================
-   2. Dual-Webhook Fallback Dispatcher
+   3. Original Direct n8n Webhook Dispatcher
    ========================================================================== */
 async function fetchN8N(userMessage) {
-  const urls = [N8N_PROD_WEBHOOK_URL, N8N_TEST_WEBHOOK_URL];
+  const queryParam = "?ngrok-skip-browser-warning=69420";
+  const prodUrl = N8N_PROD_WEBHOOK_URL + queryParam;
+  const testUrl = N8N_TEST_WEBHOOK_URL + queryParam;
+
+  // Local n8n direct endpoints + Ngrok remote endpoints + CORS Proxy fallbacks
+  const urls = [
+    "http://localhost:5678/webhook/tom-assistant",
+    "http://localhost:5678/webhook-test/tom-assistant",
+    prodUrl,
+    "https://corsproxy.io/?" + encodeURIComponent(prodUrl),
+    testUrl,
+    "https://corsproxy.io/?" + encodeURIComponent(testUrl)
+  ];
   let lastError = null;
 
   for (const url of urls) {
     try {
+      console.log("Posting to n8n webhook:", url);
       const response = await fetch(url, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-session-id": "web_ui_client",
-          "ngrok-skip-browser-warning": "69420"
+          "Content-Type": "text/plain"
         },
         body: JSON.stringify({ message: userMessage })
       });
 
       if (response.ok) {
         const data = await response.json();
-        console.log(`Successfully communicated via ${url}:`, data);
+        console.log(`Successfully received n8n response via ${url}:`, data);
         return data;
       }
     } catch (err) {
+      console.warn("n8n endpoint attempt failed:", url, err);
       lastError = err;
     }
   }
-  throw lastError || new Error("All webhook endpoints failed.");
+  throw lastError || new Error("All n8n webhook endpoints failed.");
 }
 
 function extractResponseText(data) {
@@ -260,7 +250,7 @@ function extractResponseText(data) {
 }
 
 /* ==========================================================================
-   3. UI Rendering Functions
+   4. UI Rendering Functions
    ========================================================================== */
 function appendUserMessage(text) {
   const history = document.getElementById('chat-history');
